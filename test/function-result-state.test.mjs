@@ -47,3 +47,28 @@ test("function responses remain objects for null, arrays and plain text", () => 
     message: "failed",
   });
 });
+
+test("a corrected retry with the same retryKey clears the earlier failure", () => {
+  const failures = new Map();
+  applyFunctionResult(
+    failures,
+    "addReceiptExpenses",
+    { total: 1667 },
+    { success: false, message: "合いません", retryKey: "2026-12-01|イオン" },
+  );
+  applyFunctionResult(
+    failures,
+    "addReceiptExpenses",
+    { total: 1809 },
+    { success: true, retryKey: "2026-12-01|イオン" },
+  );
+  assert.equal(failureSummary(failures), null);
+  applyFunctionResult(
+    failures,
+    "addReceiptExpenses",
+    {},
+    { success: false, message: "A", retryKey: "a" },
+  );
+  applyFunctionResult(failures, "addReceiptExpenses", {}, { success: true, retryKey: "b" });
+  assert.equal(failureSummary(failures), "A");
+});

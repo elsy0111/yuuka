@@ -84,6 +84,7 @@ export function addReceiptExpenses(
   const categories = new Set<string>(expenseRepo.CATEGORIES);
   const rates = new Set<number>(TAX_RATES);
   const isExclusive = args.tax_display === "外税";
+  const retryKey = `${args.date ?? ""}|${typeof args.purchase_source === "string" ? args.purchase_source.trim() : ""}`;
   const problems: string[] = [];
   if (!TAX_DISPLAYS.includes(args.tax_display))
     problems.push(
@@ -120,6 +121,7 @@ export function addReceiptExpenses(
     return JSON.stringify({
       success: false,
       message: `レシートの入力が不正です（${problems.join("、")}）。何も記録していません。`,
+      retryKey,
     });
   }
 
@@ -132,7 +134,11 @@ export function addReceiptExpenses(
     args.total,
   );
   if (!result.ok) {
-    return JSON.stringify({ success: false, message: `${result.message}何も記録していません。` });
+    return JSON.stringify({
+      success: false,
+      message: `${result.message}何も記録していません。`,
+      retryKey,
+    });
   }
 
   const insertAll = getDb().transaction(() =>
@@ -160,6 +166,7 @@ export function addReceiptExpenses(
     success: true,
     message: `レシートの ${expenses.length} 品を税込で記録しました（合計 ${formatCurrency(args.total)}）。\n${lines.join("\n")}${note}`,
     expenses,
+    retryKey,
   });
 }
 

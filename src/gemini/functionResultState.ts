@@ -25,7 +25,9 @@ export function applyFunctionResult(
   } catch {
     keyArgs = "[unserializable]";
   }
-  const key = `${name}:${keyArgs}`;
+  const retryKey =
+    result && typeof result === "object" && "retryKey" in result ? result.retryKey : undefined;
+  const key = `${name}:${typeof retryKey === "string" ? `retry:${retryKey}` : keyArgs}`;
   if (result && typeof result === "object" && "success" in result) {
     const record = result as { success?: unknown; message?: unknown };
     if (record.success === false) {
