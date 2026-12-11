@@ -69,3 +69,10 @@ export function currentMonthLabel(year?: number, month?: number): string {
   const m = month ?? now.getMonth() + 1;
   return `${y}年${m}月`;
 }
+
+/** サーバーのローカル時刻での日付を YYYY-MM-DD で返す */
+export function localDateString(date: Date = new Date()): string {
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${m}-${d}`;
+}

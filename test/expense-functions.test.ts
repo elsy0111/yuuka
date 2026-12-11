@@ -10,11 +10,12 @@ process.chdir(tempDir);
 process.env.DISCORD_TOKEN = "test-token";
 process.env.DB_PATH = path.join(tempDir, "expense.db");
 
-const [migrations, db, functions, repo] = await Promise.all([
+const [migrations, db, functions, repo, formatters] = await Promise.all([
   import("../src/db/migrations.js"),
   import("../src/db/database.js"),
   import("../src/functions/expenseFunctions.js"),
   import("../src/db/expenseRepo.js"),
+  import("../src/utils/formatters.js"),
 ]);
 migrations.runMigrations();
 db.getDb()
@@ -65,4 +66,18 @@ test("recent expenses expose id and registration time", () => {
   const listed = JSON.parse(functions.listRecentExpenses("alice", { count: 1 }));
   assert.match(listed.message, new RegExp(`#${added.expense.id} \\|`));
   assert.match(listed.message, new RegExp(`登録 ${added.expense.created_at}`));
+});
+
+test("an expense without a date is dated by local time, not UTC", () => {
+  const { localDateString } = formatters;
+  const originalTz = process.env.TZ;
+  process.env.TZ = "Asia/Tokyo";
+  try {
+    assert.equal(localDateString(new Date("2026-12-02T15:50:00Z")), "2026-12-03");
+    const added = JSON.parse(functions.addExpense("alice", { amount: 60, category: "娯楽" }));
+    assert.equal(added.expense.date, localDateString());
+  } finally {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  }
 });

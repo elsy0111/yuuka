@@ -1,3 +1,4 @@
+import { localDateString } from "../utils/formatters.js";
 import { getDb } from "./database.js";
 
 export interface Expense {
@@ -47,7 +48,7 @@ export function addExpense(
   purchaseSource: string = "不明",
 ): Expense {
   const db = getDb();
-  const expenseDate = date ?? new Date().toISOString().slice(0, 10);
+  const expenseDate = date ?? localDateString();
   const stmt = db.prepare(`
     INSERT INTO expenses (user_id, amount, category, description, date, source, purchase_source)
     VALUES (?, ?, ?, ?, ?, ?, ?)
