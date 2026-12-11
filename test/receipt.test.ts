@@ -26,10 +26,14 @@ test.after(() => {
 const count = () =>
   (getDb().prepare("SELECT COUNT(*) AS count FROM expenses").get() as { count: number }).count;
 test("receipt persists extracted items once with the authenticated owner", async () => {
-  const saved = await processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, async () => [
-    { amount: 180, category: "食費", description: "パン", date: "2026-10-01" },
-    { amount: 220, category: "食費", description: "牛乳", purchaseSource: "商店" },
-  ]);
+  const saved = await processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, async () => ({
+    taxDisplay: "内税",
+    total: 400,
+    items: [
+      { price: 180, taxRate: 8, category: "食費", description: "パン", date: "2026-10-01" },
+      { price: 220, taxRate: 8, category: "食費", description: "牛乳", purchaseSource: "商店" },
+    ],
+  }));
   assert.equal(saved.expenses.length, 2);
   assert.equal(saved.total, 400);
   assert.equal(count(), 2);
@@ -46,20 +50,59 @@ test("receipt persists extracted items once with the authenticated owner", async
 });
 test("invalid receipt item prevents all inserts and failed extraction is not successful", async () => {
   const before = count();
-  for (const bad of [{ amount: -1 }, { date: "2026-02-30" }, { category: "invalid" }]) {
+  for (const bad of [
+    { price: -1 },
+    { date: "2026-02-30" },
+    { category: "invalid" },
+    { taxRate: 5 },
+  ]) {
     await assert.rejects(() =>
-      processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, async () => [
-        { amount: 200, category: "食費", description: "valid" },
-        { amount: 300, category: "食費", description: "bad", ...bad },
-      ]),
+      processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, async () => ({
+        taxDisplay: "内税",
+        total: 500,
+        items: [
+          { price: 200, taxRate: 8, category: "食費", description: "valid" },
+          { price: 300, taxRate: 8, category: "食費", description: "bad", ...bad },
+        ],
+      })),
     );
     assert.equal(count(), before);
   }
   await assert.rejects(() =>
-    processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, async () => []),
+    processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, async () => ({
+      taxDisplay: "内税",
+      total: 1,
+      items: [],
+    })),
   );
   await assert.rejects(() =>
-    processWebReceipt("alice", "bad!", "image/png", undefined, async () => []),
+    processWebReceipt("alice", "bad!", "image/png", undefined, async () => ({
+      taxDisplay: "内税",
+      total: 1,
+      items: [],
+    })),
   );
   assert.equal(count(), before);
+});
+
+test("web receipt stores tax-included amounts and rejects a total that does not match", async () => {
+  const extract = (total: number) => async () => ({
+    taxDisplay: "外税" as const,
+    total,
+    items: [
+      { price: 289, taxRate: 8, category: "食費", description: "国産若鶏もも肉親子丼用" },
+      { price: 298, taxRate: 8, category: "食費", description: "福岡のおいしいたまご白" },
+    ],
+  });
+  const before = count();
+  await assert.rejects(() =>
+    processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, extract(587)),
+  );
+  assert.equal(count(), before);
+  const saved = await processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, extract(633));
+  assert.deepEqual(
+    saved.expenses.map((e) => e.amount),
+    [312, 321],
+  );
+  assert.equal(saved.total, 633);
 });

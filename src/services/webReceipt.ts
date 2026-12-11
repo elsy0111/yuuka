@@ -3,27 +3,35 @@ import { addExpense, CATEGORIES, type Expense } from "../db/expenseRepo.js";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { resolveApiKeyForUser, resolveModelForUser } from "../gemini/retry.js";
 import { recordApiUsage } from "../db/apiUsageRepo.js";
+import { TAX_DISPLAYS, TAX_RATES, type TaxDisplay, toTaxIncludedAmounts } from "./receiptTax.js";
 
 export interface ReceiptItem {
-  amount: number;
+  /** レシートに印字された金額（外税なら税抜） */
+  price: number;
+  taxRate: number;
   category: string;
   description: string;
   date?: string;
   purchaseSource?: string;
+}
+export interface ExtractedReceipt {
+  taxDisplay: TaxDisplay;
+  total: number;
+  items: ReceiptItem[];
 }
 export type ReceiptExtractor = (
   userId: string,
   image: string,
   mime: string,
   prompt?: string,
-) => Promise<ReceiptItem[]>;
+) => Promise<ExtractedReceipt>;
 
 async function defaultExtractor(
   userId: string,
   image: string,
   mime: string,
   prompt?: string,
-): Promise<ReceiptItem[]> {
+): Promise<ExtractedReceipt> {
   const modelName = resolveModelForUser(userId),
     apiKey = resolveApiKeyForUser(userId);
   if (!apiKey) throw new Error("Gemini APIキーが設定されていません。");
@@ -31,7 +39,12 @@ async function defaultExtractor(
     model: modelName,
     generationConfig: { responseMimeType: "application/json" },
     systemInstruction:
-      "レシート画像から実際に支払った個別明細だけを抽出し、JSONのみを返してください。合計金額を重複して項目化しないでください。categoryは食費、日用品、交通費、光熱費、通信費、医療費、娯楽、衣服、その他から選択。日付はYYYY-MM-DD、不明なら省略。形式は {items:[{amount:number,category:string,description:string,date?:string,purchaseSource?:string}]}。",
+      "レシート画像から実際に支払った個別明細だけを抽出し、JSONのみを返してください。合計金額を重複して項目化しないでください。" +
+      "taxDisplayは、小計の後で消費税が足される（「外税8%対象額」など）なら「外税」、価格が税込（「内税」「(内消費税等)」など）なら「内税」。" +
+      "totalはレシートの「合計」欄の税込金額。priceは印字された金額そのままで、値引きがあれば値引き後。外税でも税を足さない。" +
+      "taxRateは軽減税率の印（※・*・軽 など）があれば8、なければ10。" +
+      "categoryは食費、日用品、交通費、光熱費、通信費、医療費、娯楽、衣服、その他から選択。日付はYYYY-MM-DD、不明なら省略。" +
+      "形式は {taxDisplay:string,total:number,items:[{price:number,taxRate:number,category:string,description:string,date?:string,purchaseSource?:string}]}。",
   });
   const result = await model.generateContent([
     { text: prompt || "レシートの支出明細を抽出してください。" },
@@ -39,16 +52,17 @@ async function defaultExtractor(
   ]);
   const usage = result.response.usageMetadata;
   recordApiUsage(modelName, usage?.promptTokenCount ?? 0, usage?.candidatesTokenCount ?? 0, userId);
-  const parsed = JSON.parse(result.response.text()) as { items?: ReceiptItem[] };
-  return parsed.items ?? [];
+  return JSON.parse(result.response.text()) as ExtractedReceipt;
 }
 
 const categories = new Set<string>(CATEGORIES);
+const taxRates = new Set<number>(TAX_RATES);
 function validItem(item: ReceiptItem): boolean {
   if (
     !item ||
-    !Number.isSafeInteger(item.amount) ||
-    item.amount <= 0 ||
+    !Number.isSafeInteger(item.price) ||
+    item.price <= 0 ||
+    !taxRates.has(item.taxRate) ||
     !categories.has(item.category) ||
     typeof item.description !== "string" ||
     item.description.length > 500 ||
@@ -83,15 +97,26 @@ export async function processWebReceipt(
     (prompt !== undefined && (typeof prompt !== "string" || prompt.length > 2000))
   )
     throw new TypeError("画像データが不正です。");
-  const items = await (extractor ?? defaultExtractor)(userId, image, mime, prompt);
-  if (!Array.isArray(items) || items.length === 0 || items.length > 100 || !items.every(validItem))
+  const receipt = await (extractor ?? defaultExtractor)(userId, image, mime, prompt);
+  const items = receipt?.items;
+  if (
+    !TAX_DISPLAYS.includes(receipt?.taxDisplay) ||
+    !Number.isSafeInteger(receipt.total) ||
+    receipt.total <= 0 ||
+    !Array.isArray(items) ||
+    items.length === 0 ||
+    items.length > 100 ||
+    !items.every(validItem)
+  )
     throw new Error("有効な支出項目を抽出できませんでした。");
+  const amounts = toTaxIncludedAmounts(items, receipt.taxDisplay, receipt.total);
+  if (!amounts.ok) throw new Error("読み取った明細がレシートの合計と合いませんでした。");
   const db = getDb();
   const tx = db.transaction(() =>
-    items.map((item: ReceiptItem) =>
+    items.map((item: ReceiptItem, i) =>
       addExpense(
         userId,
-        item.amount,
+        amounts.amounts[i],
         item.category,
         item.description,
         item.date,
