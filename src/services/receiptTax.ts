@@ -41,7 +41,8 @@ export function toTaxIncludedAmounts(
   const amounts = taxDisplay === "外税" ? addExclusiveTax(lines) : lines.map((l) => l.price);
   const computed = amounts.reduce((s, a) => s + a, 0);
   const diff = total - computed;
-  const tolerance = taxDisplay === "外税" ? new Set(lines.map((l) => l.taxRate)).size : 0;
+  const taxedRates = new Set(lines.map((l) => l.taxRate).filter((r) => r > 0));
+  const tolerance = taxDisplay === "外税" ? taxedRates.size : 0;
   if (diff !== 0 && Math.abs(diff) <= tolerance) {
     const largest = amounts.indexOf(Math.max(...amounts));
     if (amounts[largest] + diff > 0) {

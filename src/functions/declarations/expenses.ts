@@ -108,7 +108,7 @@ export const expenseDeclarations: FunctionDeclaration[] = [
               tax_rate: {
                 type: SchemaType.NUMBER,
                 description:
-                  "消費税率（%）: 8 または 10。軽減税率の印（※・*・軽 など）が付いた商品は 8。外税のときは必須",
+                  "消費税率（%）: 8 または 10（非課税なら 0）。軽減税率の印（※・*・軽 など）が付いた商品は 8。外税のときは必須",
               },
             },
             required: ["description", "category", "price"],

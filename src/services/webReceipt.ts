@@ -57,12 +57,12 @@ async function defaultExtractor(
 
 const categories = new Set<string>(CATEGORIES);
 const taxRates = new Set<number>(TAX_RATES);
-function validItem(item: ReceiptItem): boolean {
+function validItem(item: ReceiptItem, exclusive: boolean): boolean {
   if (
     !item ||
     !Number.isSafeInteger(item.price) ||
     item.price <= 0 ||
-    !taxRates.has(item.taxRate) ||
+    (exclusive && !taxRates.has(item.taxRate)) ||
     !categories.has(item.category) ||
     typeof item.description !== "string" ||
     item.description.length > 500 ||
@@ -106,7 +106,7 @@ export async function processWebReceipt(
     !Array.isArray(items) ||
     items.length === 0 ||
     items.length > 100 ||
-    !items.every(validItem)
+    !items.every((item) => validItem(item, receipt.taxDisplay === "外税"))
   )
     throw new Error("有効な支出項目を抽出できませんでした。");
   const amounts = toTaxIncludedAmounts(items, receipt.taxDisplay, receipt.total);

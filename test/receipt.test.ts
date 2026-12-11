@@ -58,8 +58,8 @@ test("invalid receipt item prevents all inserts and failed extraction is not suc
   ]) {
     await assert.rejects(() =>
       processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, async () => ({
-        taxDisplay: "内税",
-        total: 500,
+        taxDisplay: "外税",
+        total: 540,
         items: [
           { price: 200, taxRate: 8, category: "食費", description: "valid" },
           { price: 300, taxRate: 8, category: "食費", description: "bad", ...bad },
@@ -105,4 +105,19 @@ test("web receipt stores tax-included amounts and rejects a total that does not 
     [312, 321],
   );
   assert.equal(saved.total, 633);
+});
+
+test("a 内税 web receipt does not need tax rates", async () => {
+  const saved = await processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, async () => ({
+    taxDisplay: "内税",
+    total: 360,
+    items: [
+      { category: "食費", description: "缶コーヒー", price: 198 },
+      { category: "食費", description: "ランチパック", price: 162 },
+    ] as never,
+  }));
+  assert.deepEqual(
+    saved.expenses.map((e) => e.amount),
+    [198, 162],
+  );
 });

@@ -59,6 +59,39 @@ test("a one-yen rounding difference per tax rate is absorbed by the largest item
   assert.deepEqual(result, { ok: true, amounts: [304, 323], adjustment: 1 });
 });
 
+test("the other real 外税 receipts come out exactly", () => {
+  const at8 = (...prices: number[]) => prices.map((price) => ({ price, taxRate: 8 }));
+  assert.deepEqual(tax.toTaxIncludedAmounts(at8(282, 298), "外税", 626), {
+    ok: true,
+    amounts: [304, 322],
+    adjustment: 0,
+  });
+  assert.deepEqual(tax.toTaxIncludedAmounts(at8(175, 242, 238, 228), "外税", 953), {
+    ok: true,
+    amounts: [189, 261, 257, 246],
+    adjustment: 0,
+  });
+});
+
+test("differences beyond one yen per taxed rate are rejected, and 0% does not widen that", () => {
+  const lines = [
+    { price: 282, taxRate: 8 },
+    { price: 298, taxRate: 8 },
+  ];
+  assert.equal(tax.toTaxIncludedAmounts(lines, "外税", 628).ok, false);
+  const mixed = [
+    { price: 100, taxRate: 0 },
+    { price: 100, taxRate: 8 },
+    { price: 100, taxRate: 10 },
+  ];
+  assert.deepEqual(tax.toTaxIncludedAmounts(mixed, "外税", 318), {
+    ok: true,
+    amounts: [100, 108, 110],
+    adjustment: 0,
+  });
+  assert.equal(tax.toTaxIncludedAmounts(mixed, "外税", 315).ok, false);
+});
+
 test("内税 prices must match the total exactly", () => {
   assert.equal(tax.toTaxIncludedAmounts([{ price: 198, taxRate: 0 }], "内税", 198).ok, true);
   assert.equal(tax.toTaxIncludedAmounts([{ price: 198, taxRate: 0 }], "内税", 199).ok, false);
