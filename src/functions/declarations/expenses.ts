@@ -125,10 +125,10 @@ export const expenseDeclarations: FunctionDeclaration[] = [
         image_number: {
           type: SchemaType.NUMBER,
           description:
-            "このレシートが添付画像の何枚目か（1から）。画像が複数あるときは必ず指定し、呼び直すときも同じ番号にする",
+            "このレシートが添付画像の何枚目か（1から。画像が1枚なら1）。呼び直すときも同じ番号にする",
         },
       },
-      required: ["tax_display", "total", "items"],
+      required: ["tax_display", "total", "items", "image_number"],
     },
   },
   {
