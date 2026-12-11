@@ -95,8 +95,9 @@ test("web receipt stores tax-included amounts and rejects a total that does not 
     ],
   });
   const before = count();
-  await assert.rejects(() =>
-    processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, extract(587)),
+  await assert.rejects(
+    () => processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, extract(587)),
+    /合わないため、記録していません/,
   );
   assert.equal(count(), before);
   const saved = await processWebReceipt("alice", "aGVsbG8=", "image/png", undefined, extract(633));

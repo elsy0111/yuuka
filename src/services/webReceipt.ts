@@ -14,6 +14,8 @@ export interface ReceiptItem {
   date?: string;
   purchaseSource?: string;
 }
+export class ReceiptTotalMismatchError extends Error {}
+
 export interface ExtractedReceipt {
   taxDisplay: TaxDisplay;
   total: number;
@@ -110,7 +112,10 @@ export async function processWebReceipt(
   )
     throw new Error("有効な支出項目を抽出できませんでした。");
   const amounts = toTaxIncludedAmounts(items, receipt.taxDisplay, receipt.total);
-  if (!amounts.ok) throw new Error("読み取った明細がレシートの合計と合いませんでした。");
+  if (!amounts.ok)
+    throw new ReceiptTotalMismatchError(
+      `読み取った明細の税込合計 ${amounts.computed}円 がレシートの合計 ${receipt.total}円 と合わないため、記録していません。`,
+    );
   const db = getDb();
   const tx = db.transaction(() =>
     items.map((item: ReceiptItem, i) =>

@@ -12,7 +12,7 @@ import {
   updateExpense,
 } from "../../db/expenseRepo.js";
 import { getMonthlyBudget, updateMonthlyBudget } from "../../db/userRepo.js";
-import { processWebReceipt } from "../../services/webReceipt.js";
+import { processWebReceipt, ReceiptTotalMismatchError } from "../../services/webReceipt.js";
 import { getRequestBody, sendError, sendJson } from "../http.js";
 import { getSessionDiscordId } from "../session.js";
 import type { RouteHandler } from "../types.js";
@@ -237,7 +237,8 @@ export const handleExpenses: RouteHandler = async ({ req, res, parsedUrl, pathna
       });
     } catch (err) {
       console.error("WEBレシート解析エラー:", err);
-      sendError(res, 500, "レシート解析中にエラーが発生しました。");
+      if (err instanceof ReceiptTotalMismatchError) sendError(res, 422, err.message);
+      else sendError(res, 500, "レシート解析中にエラーが発生しました。");
     }
     return true;
   }
