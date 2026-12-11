@@ -86,10 +86,10 @@ export function addReceiptExpenses(
   const rates = new Set<number>(TAX_RATES);
   const isExclusive = args.tax_display === "外税";
   const problems: string[] = [];
-  const imageNumber = args.image_number ?? 1;
-  if (!Number.isSafeInteger(imageNumber) || imageNumber < 1)
+  const hasImageNumber = Number.isSafeInteger(args.image_number) && (args.image_number ?? 0) >= 1;
+  if (args.image_number !== undefined && !hasImageNumber)
     problems.push(`image_number=${JSON.stringify(args.image_number)} は1以上の整数ではありません`);
-  const retryKey = `image:${imageNumber}`;
+  const retryKey = hasImageNumber ? `image:${args.image_number}` : undefined;
   if (!TAX_DISPLAYS.includes(args.tax_display))
     problems.push(
       `tax_display=${JSON.stringify(args.tax_display)} は「外税」か「内税」ではありません`,
@@ -140,14 +140,15 @@ export function addReceiptExpenses(
   if (!result.ok) {
     const read = args.items
       .map(
-        (item) => `${item.description} ${item.price}円${isExclusive ? ` (${item.tax_rate}%)` : ""}`,
+        (item) =>
+          `${item.description} ${item.price}円${isExclusive ? ` ${item.tax_rate}%` : ""} [${item.category}]`,
       )
       .join("、");
     return JSON.stringify({
       success: false,
       message:
         `レシートの合計 ${formatCurrency(args.total)} と、読み取った明細から計算した税込合計 ${formatCurrency(result.computed)} が合わないため、記録していません。` +
-        `読み取った明細（${args.tax_display}）: ${read}`,
+        `読み取った明細（${hasImageNumber ? `${args.image_number}枚目、` : ""}${args.date ?? "日付なし"}、${args.purchase_source?.trim() || "店舗不明"}、${args.tax_display}）: ${read}`,
       retryKey,
     });
   }

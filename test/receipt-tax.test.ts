@@ -141,7 +141,8 @@ test("tax-excluded prices passed as 内税 or a subtotal passed as total record 
     );
     assert.equal(result.success, false);
     assert.match(result.message, /合わないため、記録していません/);
-    assert.match(result.message, /フルグラ 698円/);
+    assert.match(result.message, /フルグラ 698円( 8%)? \[食費\]/);
+    assert.match(result.message, /日付なし、店舗不明/);
   }
   assert.equal(count(), before);
 });
@@ -175,10 +176,14 @@ test("each attached image gets its own retry key, whatever the date or store", (
       }),
     );
   const failed = call(2, "2026/12/01", 1809);
+  const mismatched = call(2, "2026-12-01", 1667);
   const retried = call(2, "2026-12-01", 1809);
   assert.equal(failed.success, false);
+  assert.equal(mismatched.success, false);
   assert.equal(retried.success, true);
   assert.equal(failed.retryKey, retried.retryKey);
-  assert.notEqual(call(undefined, "2026-12-01", 1667).retryKey, failed.retryKey);
+  assert.equal(mismatched.retryKey, retried.retryKey);
+  assert.match(mismatched.message, /2枚目、2026-12-01、店舗不明、外税/);
+  assert.equal(call(undefined, "2026-12-01", 1667).retryKey, undefined);
   assert.equal(call(0, "2026-12-01", 1809).success, false);
 });
