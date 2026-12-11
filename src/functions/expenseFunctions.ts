@@ -1,5 +1,12 @@
+import { getDb } from "../db/database.js";
 import * as expenseRepo from "../db/expenseRepo.js";
 import { getMonthlyBudget, updateMonthlyBudget } from "../db/userRepo.js";
+import {
+  TAX_DISPLAYS,
+  TAX_RATES,
+  type TaxDisplay,
+  toTaxIncludedAmounts,
+} from "../services/receiptTax.js";
 import { currentMonthLabel, formatCurrency, formatDate } from "../utils/formatters.js";
 
 function isValidDate(date: unknown): boolean {
@@ -54,6 +61,105 @@ export function addExpense(
     success: true,
     message: `#${expense.id} ${formatCurrency(expense.amount)} (${expense.category}) を記録しました${expense.description ? ` — ${expense.description}` : ""}`,
     expense,
+  });
+}
+
+interface ReceiptItemArgs {
+  description: string;
+  category: string;
+  price: number;
+  tax_rate?: number;
+}
+
+export function addReceiptExpenses(
+  userId: string,
+  args: {
+    tax_display: TaxDisplay;
+    total: number;
+    items: ReceiptItemArgs[];
+    date?: string;
+    purchase_source?: string;
+  },
+): string {
+  const categories = new Set<string>(expenseRepo.CATEGORIES);
+  const rates = new Set<number>(TAX_RATES);
+  const isExclusive = args.tax_display === "外税";
+  const problems: string[] = [];
+  if (!TAX_DISPLAYS.includes(args.tax_display))
+    problems.push(
+      `tax_display=${JSON.stringify(args.tax_display)} は「外税」か「内税」ではありません`,
+    );
+  if (!Number.isSafeInteger(args.total) || args.total <= 0)
+    problems.push(`total=${JSON.stringify(args.total)} は正の整数ではありません`);
+  if (!isValidDate(args.date))
+    problems.push(`date=${JSON.stringify(args.date)} は YYYY-MM-DD 形式ではありません`);
+  if (args.purchase_source !== undefined && typeof args.purchase_source !== "string")
+    problems.push("purchase_source が文字列ではありません");
+  if (!Array.isArray(args.items) || args.items.length === 0 || args.items.length > 100)
+    problems.push("items は1〜100件の配列にしてください");
+  else
+    for (const [i, item] of args.items.entries()) {
+      if (!item || typeof item !== "object") {
+        problems.push(`items[${i}] が不正です`);
+        continue;
+      }
+      if (!Number.isSafeInteger(item.price) || item.price <= 0)
+        problems.push(`items[${i}].price=${JSON.stringify(item.price)} は正の整数ではありません`);
+      if (typeof item.category !== "string" || !categories.has(item.category))
+        problems.push(
+          `items[${i}].category=${JSON.stringify(item.category)} は定義済みカテゴリではありません`,
+        );
+      if (typeof item.description !== "string" || !item.description.trim())
+        problems.push(`items[${i}].description に商品名がありません`);
+      if (isExclusive && !rates.has(item.tax_rate as number))
+        problems.push(
+          `items[${i}].tax_rate=${JSON.stringify(item.tax_rate)} は 0, 8, 10 のいずれかではありません`,
+        );
+    }
+  if (problems.length > 0) {
+    return JSON.stringify({
+      success: false,
+      message: `レシートの入力が不正です（${problems.join("、")}）。何も記録していません。`,
+    });
+  }
+
+  const result = toTaxIncludedAmounts(
+    args.items.map((item) => ({
+      price: item.price,
+      taxRate: isExclusive ? (item.tax_rate ?? 0) : 0,
+    })),
+    args.tax_display,
+    args.total,
+  );
+  if (!result.ok) {
+    return JSON.stringify({ success: false, message: `${result.message}何も記録していません。` });
+  }
+
+  const insertAll = getDb().transaction(() =>
+    args.items.map((item, i) =>
+      expenseRepo.addExpense(
+        userId,
+        result.amounts[i],
+        item.category,
+        item.description.trim(),
+        args.date,
+        "discord",
+        args.purchase_source?.trim() || "不明",
+      ),
+    ),
+  );
+  const expenses = insertAll();
+  const lines = expenses.map(
+    (e) => `#${e.id} ${formatCurrency(e.amount)} (${e.category}) — ${e.description}`,
+  );
+  const note =
+    result.adjustment !== 0
+      ? `\n端数処理の違いによる ${result.adjustment}円 の差を最も高い品目で調整しました。`
+      : "";
+  return JSON.stringify({
+    success: true,
+    message: `レシートの ${expenses.length} 品を税込で記録しました（合計 ${formatCurrency(args.total)}）。\n${lines.join("\n")}${note}`,
+    expenses,
   });
 }
 

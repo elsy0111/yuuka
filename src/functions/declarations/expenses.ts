@@ -31,7 +31,8 @@ export const expenseDeclarations: FunctionDeclaration[] = [
   {
     name: "addExpense",
     description:
-      "支出を家計簿に記録する。カテゴリは: 食費, 日用品, 交通費, 光熱費, 通信費, 医療費, 娯楽, 衣服, その他。" +
+      "支出を1件、家計簿に記録する。レシートや明細の画像から記録するときは使わず addReceiptExpenses を使う。" +
+      "カテゴリは: 食費, 日用品, 交通費, 光熱費, 通信費, 医療費, 娯楽, 衣服, その他。" +
       "ユーザーが明示していない情報を推測して補いません。purchase_sourceが不明な場合は「不明」で記録します。" +
       "descriptionには必ず商品名を書き、割引があった場合はその後ろに (割引〇〇円引き) を付けます。",
     parameters: {
@@ -39,7 +40,7 @@ export const expenseDeclarations: FunctionDeclaration[] = [
       properties: {
         amount: {
           type: SchemaType.NUMBER,
-          description: "金額（円、整数）。割引後の実際に支払った金額",
+          description: "金額（円、整数）。割引後に実際に支払った税込の金額",
         },
         category: {
           type: SchemaType.STRING,
@@ -60,6 +61,69 @@ export const expenseDeclarations: FunctionDeclaration[] = [
         },
       },
       required: ["amount", "category"],
+    },
+  },
+  {
+    name: "addReceiptExpenses",
+    description:
+      "レシート・明細の画像1枚分の商品をまとめて家計簿に記録する。" +
+      "価格はレシートに印字された数字をそのまま渡す。外税なら税込への換算と税額の按分はこのツールが行う。" +
+      "明細から計算した税込合計がレシートの合計と合わなければ何も記録せずエラーを返すので、画像を確かめ直して呼び直す。",
+    parameters: {
+      type: SchemaType.OBJECT,
+      properties: {
+        tax_display: {
+          type: SchemaType.STRING,
+          format: "enum",
+          enum: ["外税", "内税"],
+          description:
+            "外税: 商品の価格が税抜で、小計の後に消費税が足される（「外税8%対象額」「外税 ¥xx」など）。" +
+            "内税: 商品の価格が税込（「内税」「(内消費税等 ¥xx)」「税込」など）",
+        },
+        total: {
+          type: SchemaType.NUMBER,
+          description: "レシートの「合計」欄の税込金額（円、整数）。税抜の小計ではない",
+        },
+        items: {
+          type: SchemaType.ARRAY,
+          description:
+            "レシートの商品。値引き行は独立した商品にせず、直前の商品の price に反映する",
+          items: {
+            type: SchemaType.OBJECT,
+            properties: {
+              description: {
+                type: SchemaType.STRING,
+                description: "商品名。値引きがある場合は「商品名 (割引〇〇円引き)」の形にする",
+              },
+              category: {
+                type: SchemaType.STRING,
+                description:
+                  "カテゴリ: 食費, 日用品, 交通費, 光熱費, 通信費, 医療費, 娯楽, 衣服, その他",
+              },
+              price: {
+                type: SchemaType.NUMBER,
+                description:
+                  "レシートに印字された金額（円、整数）。値引きがあれば値引き後。外税なら税抜のまま渡し、自分で税を足さない",
+              },
+              tax_rate: {
+                type: SchemaType.NUMBER,
+                description:
+                  "消費税率（%）: 8 または 10。軽減税率の印（※・*・軽 など）が付いた商品は 8。外税のときは必須",
+              },
+            },
+            required: ["description", "category", "price"],
+          },
+        },
+        date: {
+          type: SchemaType.STRING,
+          description: "レシートの日付 (YYYY-MM-DD形式、なければ省略して今日)",
+        },
+        purchase_source: {
+          type: SchemaType.STRING,
+          description: "店舗名。読み取れなければ「不明」",
+        },
+      },
+      required: ["tax_display", "total", "items"],
     },
   },
   {

@@ -215,6 +215,11 @@ export async function dispatchFunction(
     // 家計
     case "addExpense":
       return expenseFn.addExpense(userId, args as Parameters<typeof expenseFn.addExpense>[1]);
+    case "addReceiptExpenses":
+      return expenseFn.addReceiptExpenses(
+        userId,
+        args as Parameters<typeof expenseFn.addReceiptExpenses>[1],
+      );
     case "setMonthlyBudget":
       return expenseFn.setMonthlyBudget(
         userId,
