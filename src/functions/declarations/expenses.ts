@@ -31,7 +31,7 @@ export const expenseDeclarations: FunctionDeclaration[] = [
   {
     name: "addExpense",
     description:
-      "支出を1件、家計簿に記録する。レシートや明細の画像から記録するときは使わず addReceiptExpenses を使う。" +
+      "支出を1件、家計簿に記録する。1回の支払いのレシート・明細の画像から記録するときは使わず addReceiptExpenses を使う。" +
       "カテゴリは: 食費, 日用品, 交通費, 光熱費, 通信費, 医療費, 娯楽, 衣服, その他。" +
       "ユーザーが明示していない情報を推測して補いません。purchase_sourceが不明な場合は「不明」で記録します。" +
       "descriptionには必ず商品名を書き、割引があった場合はその後ろに (割引〇〇円引き) を付けます。",
@@ -66,7 +66,7 @@ export const expenseDeclarations: FunctionDeclaration[] = [
   {
     name: "addReceiptExpenses",
     description:
-      "レシート・明細の画像1枚分の商品をまとめて家計簿に記録する。" +
+      "1回の支払いのレシート・明細の画像1枚分の商品をまとめて家計簿に記録する。日付や店が行ごとに違う一覧には使わない。" +
       "価格はレシートに印字された数字をそのまま渡す。外税なら税込への換算と税額の按分はこのツールが行う。" +
       "明細から計算した税込合計がレシートの合計と合わなければ何も記録せずエラーを返すので、画像を確かめ直して呼び直す。",
     parameters: {
