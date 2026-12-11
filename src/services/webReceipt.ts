@@ -42,7 +42,7 @@ async function defaultExtractor(
       "レシート画像から実際に支払った個別明細だけを抽出し、JSONのみを返してください。合計金額を重複して項目化しないでください。" +
       "taxDisplayは、小計の後で消費税が足される（「外税8%対象額」など）なら「外税」、価格が税込（「内税」「(内消費税等)」など）なら「内税」。" +
       "totalはレシートの「合計」欄の税込金額。priceは印字された金額そのままで、値引きがあれば値引き後。外税でも税を足さない。" +
-      "taxRateは軽減税率の印（※・*・軽 など）があれば8、なければ10。" +
+      "taxRateは軽減税率の印（※・*・軽 など）があれば8、非課税なら0、それ以外は10。" +
       "categoryは食費、日用品、交通費、光熱費、通信費、医療費、娯楽、衣服、その他から選択。日付はYYYY-MM-DD、不明なら省略。" +
       "形式は {taxDisplay:string,total:number,items:[{price:number,taxRate:number,category:string,description:string,date?:string,purchaseSource?:string}]}。",
   });

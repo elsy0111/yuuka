@@ -11,7 +11,7 @@ export interface ReceiptLine {
 
 export type ReceiptAmounts =
   | { ok: true; amounts: number[]; adjustment: number }
-  | { ok: false; computed: number; message: string };
+  | { ok: false; computed: number };
 
 /** 外税の税額は税率ごとの対象額にかけて切り捨て，最大剰余法で品目へ配る */
 function addExclusiveTax(lines: ReceiptLine[]): number[] {
@@ -31,7 +31,7 @@ function addExclusiveTax(lines: ReceiptLine[]): number[] {
 
 /**
  * レシートの明細を税込金額に直し，レシートの合計欄と照合する．
- * 外税で店の端数処理の違いによる差（税率の種類数まで）は最も高い品目で吸収する．
+ * 外税で店の端数処理の違いによる差（課税の税率の種類数まで）は最も高い課税品目で吸収する．
  */
 export function toTaxIncludedAmounts(
   lines: ReceiptLine[],
@@ -44,19 +44,13 @@ export function toTaxIncludedAmounts(
   const taxedRates = new Set(lines.map((l) => l.taxRate).filter((r) => r > 0));
   const tolerance = taxDisplay === "外税" ? taxedRates.size : 0;
   if (diff !== 0 && Math.abs(diff) <= tolerance) {
-    const largest = amounts.indexOf(Math.max(...amounts));
+    const taxed = amounts.filter((_, i) => lines[i].taxRate > 0);
+    const largest = amounts.findIndex((a, i) => lines[i].taxRate > 0 && a === Math.max(...taxed));
     if (amounts[largest] + diff > 0) {
       amounts[largest] += diff;
       return { ok: true, amounts, adjustment: diff };
     }
   }
   if (diff === 0) return { ok: true, amounts, adjustment: 0 };
-  return {
-    ok: false,
-    computed,
-    message:
-      `明細から計算した税込合計 ${computed}円 が、レシートの合計 ${total}円 と合いません。` +
-      "外税か内税か、各商品の金額と税率（軽減税率8%の印）、値引き行、読み落とした商品、" +
-      "レシート全体への値引きを画像で確かめ直してください。",
-  };
+  return { ok: false, computed };
 }

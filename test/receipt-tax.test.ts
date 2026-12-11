@@ -90,6 +90,16 @@ test("differences beyond one yen per taxed rate are rejected, and 0% does not wi
     adjustment: 0,
   });
   assert.equal(tax.toTaxIncludedAmounts(mixed, "外税", 315).ok, false);
+  const withExempt = [
+    { price: 5000, taxRate: 0 },
+    { price: 100, taxRate: 8 },
+    { price: 107, taxRate: 8 },
+  ];
+  assert.deepEqual(tax.toTaxIncludedAmounts(withExempt, "外税", 5224), {
+    ok: true,
+    amounts: [5000, 108, 116],
+    adjustment: 1,
+  });
 });
 
 test("内税 prices must match the total exactly", () => {
@@ -130,7 +140,8 @@ test("tax-excluded prices passed as 内税 or a subtotal passed as total record 
       functions.addReceiptExpenses("alice", { ...args, items: [...args.items] }),
     );
     assert.equal(result.success, false);
-    assert.match(result.message, /合いません/);
+    assert.match(result.message, /合わないため、記録していません/);
+    assert.match(result.message, /フルグラ 698円/);
   }
   assert.equal(count(), before);
 });
@@ -150,4 +161,24 @@ test("invalid items are rejected before anything is recorded", () => {
     assert.equal(result.success, false);
   }
   assert.equal(count(), before);
+});
+
+test("each attached image gets its own retry key, whatever the date or store", () => {
+  const call = (image_number: number | undefined, date: string, total: number) =>
+    JSON.parse(
+      functions.addReceiptExpenses("alice", {
+        tax_display: "外税",
+        total,
+        items: aeonItems,
+        date,
+        image_number,
+      }),
+    );
+  const failed = call(2, "2026/12/01", 1809);
+  const retried = call(2, "2026-12-01", 1809);
+  assert.equal(failed.success, false);
+  assert.equal(retried.success, true);
+  assert.equal(failed.retryKey, retried.retryKey);
+  assert.notEqual(call(undefined, "2026-12-01", 1667).retryKey, failed.retryKey);
+  assert.equal(call(0, "2026-12-01", 1809).success, false);
 });
